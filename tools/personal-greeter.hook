@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = plasma-desktop
+Target = plasma-workspace
+
+[Action]
+Description = Personal Greeter: relinking the lock screen after a Plasma update
+When = PostTransaction
+Exec = /usr/local/lib/personal-greeter/relink-all.sh

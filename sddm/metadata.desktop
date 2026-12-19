@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=Personal Greeter
+Description=Customizable login screen (settings in greeter.conf)
+Author=devyaegis
+License=MIT
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=personal-greeter
+Theme-API=2.0
+QtVersion=6

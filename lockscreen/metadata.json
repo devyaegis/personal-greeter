@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "X-Plasma-APIVersion": "2",
+    "KPlugin": {
+        "Id": "dev.personalgreeter",
+        "Name": "Personal Greeter",
+        "Description": "Personal Greeter lock screen. install.sh replaces this file with a copy of Plasma's own shell metadata.",
+        "License": "MIT",
+        "Version": "2.0"
+    }
+}
