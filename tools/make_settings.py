@@ -56,6 +56,17 @@ def system_font():
     return family or "Noto Sans"
 
 
+def reduce_motion():
+    """True when Plasma's animation speed is set to instant (System Settings > Animation speed)."""
+    kdeglobals = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "kdeglobals"
+    cp = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        cp.read(kdeglobals, encoding="utf-8")
+        return float(cp.get("KDE", "AnimationDurationFactor", fallback="1")) == 0
+    except (configparser.Error, OSError, ValueError):
+        return False
+
+
 def fail(msg):
     sys.exit(f"greeter.conf: {msg}")
 
@@ -156,6 +167,7 @@ def main():
              "import QtQuick", "", "QtObject {"]
     for prop, (qtype, value) in props.items():
         lines.append(f"    readonly property {qtype} {prop}: {json.dumps(value)}")
+    lines.append(f"    readonly property bool reduceMotion: {json.dumps(reduce_motion())}")
     lines.append(f"    readonly property var zones: {json.dumps(zones)}")
     lines.append(f"    readonly property var widgetConfig: {json.dumps(config, ensure_ascii=False)}")
     lines.append("}")

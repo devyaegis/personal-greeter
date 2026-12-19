@@ -31,9 +31,12 @@ Item {
     readonly property string firstName: userName.split(" ")[0]
     readonly property bool centered: settings.layout === "center"
     property bool showMore: false
-    readonly property int zoneWidth: 460
-    readonly property int cornerWidth: 380
+    readonly property int zoneWidth: 400
+    readonly property int cornerWidth: 320
     readonly property int edge: 44
+    // Widgets sit on a dark scrim so their text stays >= 4.5:1 even on a white wallpaper:
+    // the scrim tops up the global dim until white would be darkened to at most 30% grey.
+    readonly property real scrimOpacity: Math.max(0.3, 1 - 0.3 / Math.max(0.3, 1 - settings.dim))
 
     function fillTemplate(tpl) {
         const h = new Date().getHours()
@@ -75,7 +78,8 @@ Item {
             root.busy = false
             root.message = "Wrong password, try again"
             field.text = ""
-            shake.restart()
+            if (!settings.reduceMotion)
+                shake.restart()
             retryTimer.restart()
         }
         function onSucceeded() {
@@ -167,6 +171,7 @@ Item {
             color: settings.textColor
             font.family: settings.fontFamily
             font.pixelSize: 20
+            font.weight: Font.Medium
         }
 
         // password box
@@ -174,12 +179,12 @@ Item {
             id: box
             anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
             visible: !root.noPassword
-            width: 320
-            height: 46
+            width: 340
+            height: 48
             radius: settings.radius
-            color: Qt.rgba(1, 1, 1, 0.12)
-            border.width: 1
-            border.color: field.activeFocus ? settings.accent : Qt.rgba(1, 1, 1, 0.25)
+            color: Qt.rgba(1, 1, 1, field.activeFocus ? 0.16 : 0.1)
+            border.width: field.activeFocus ? 1.5 : 1
+            border.color: field.activeFocus ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(1, 1, 1, 0.18)
 
             TextInput {
                 id: field
@@ -195,6 +200,7 @@ Item {
                 font.pixelSize: 16
                 clip: true
                 focus: true
+                activeFocusOnTab: true
                 readOnly: root.busy
                 onAccepted: root.submit()
                 Keys.onEscapePressed: text = ""
@@ -205,52 +211,36 @@ Item {
                 visible: field.text.length === 0
                 text: root.busy ? "Unlocking…" : settings.passwordPlaceholder
                 color: settings.textColor
-                opacity: 0.5
+                opacity: 0.6
                 font: field.font
             }
-            Rectangle {
+            GreeterButton {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.rightMargin: 6
-                width: 36
+                anchors.rightMargin: 7
+                width: 34
                 height: 34
-                radius: Math.max(0, settings.radius - 4)
-                color: goArea.containsMouse ? settings.accent : Qt.rgba(1, 1, 1, 0.12)
-                Text {
-                    anchors.centerIn: parent
-                    text: "→"
-                    color: settings.textColor
-                    font.pixelSize: 18
-                }
-                MouseArea {
-                    id: goArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.submit()
-                }
+                text: "→"
+                accessibleName: "Unlock"
+                fontSize: 17
+                filled: field.text.length > 0 && !root.busy
+                textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+                onActivated: root.submit()
             }
         }
 
         // unlock button for accounts without a password
-        Rectangle {
+        GreeterButton {
             anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
             visible: root.noPassword
             width: 200
             height: 46
-            radius: settings.radius
-            color: settings.accent
-            Text {
-                anchors.centerIn: parent
-                text: "Unlock"
-                color: "black"
-                font.family: settings.fontFamily
-                font.pixelSize: 16
-            }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: Qt.quit()
-            }
-            Keys.onReturnPressed: Qt.quit()
+            text: "Unlock"
+            fontSize: 16
+            filled: true
+            focus: visible
+            textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+            onActivated: Qt.quit()
         }
 
         Text {
@@ -262,37 +252,61 @@ Item {
             font.pixelSize: 14
         }
 
-        // widgets under the password box ([Widgets] below in greeter.conf)
-        WidgetZone {
-            width: root.zoneWidth
+        // widgets under the password box ([Widgets] below and more in greeter.conf), on one scrim card
+        Item {
+            id: widgetCard
             anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
-            names: settings.zones.below || []
-            config: settings.widgetConfig
-            textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
-            align: root.centered ? Qt.AlignHCenter : Qt.AlignLeft
-        }
+            width: root.zoneWidth + 2 * 24
+            height: stack.height > 0 ? stack.height + 2 * 20 : 0
+            visible: stack.height > 0
 
-        // [Widgets] more: kept out of sight until you click "More"
-        Text {
-            id: moreToggle
-            anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
-            visible: (settings.zones.more || []).length > 0
-            text: root.showMore ? "Less  \u25B4" : "More  \u25BE"
-            color: settings.textColor
-            opacity: moreArea.containsMouse ? 1 : 0.6
-            font.family: settings.fontFamily
-            font.pixelSize: 14
-            font.letterSpacing: 0.5
-            MouseArea { id: moreArea; anchors.fill: parent; anchors.margins: -10; hoverEnabled: true; onClicked: { root.showMore = !root.showMore; field.forceActiveFocus() } }
-        }
-        WidgetZone {
-            width: root.zoneWidth
-            anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
-            visible: root.showMore
-            names: settings.zones.more || []
-            config: settings.widgetConfig
-            textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
-            align: root.centered ? Qt.AlignHCenter : Qt.AlignLeft
+            Rectangle {   // scrim
+                anchors.fill: parent
+                radius: 20
+                color: Qt.rgba(0, 0, 0, root.scrimOpacity)
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, 0.08)
+            }
+
+            Column {
+                id: stack
+                x: 24
+                y: 20
+                width: root.zoneWidth
+                spacing: 16
+
+                WidgetZone {
+                    width: parent.width
+                    names: settings.zones.below || []
+                    config: settings.widgetConfig
+                    textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+                    scrimOpacity: 0
+                    align: root.centered ? Qt.AlignHCenter : Qt.AlignLeft
+                }
+
+                // [Widgets] more: kept out of sight until you press "More"
+                GreeterButton {
+                    id: moreToggle
+                    anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
+                    visible: (settings.zones.more || []).length > 0
+                    text: root.showMore ? "Less  \u25B4" : "More  \u25BE"
+                    accessibleName: root.showMore ? "Show fewer widgets" : "Show more widgets"
+                    textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+                    onActivated: {
+                        root.showMore = !root.showMore
+                        if (!activeFocus) field.forceActiveFocus()
+                    }
+                }
+                WidgetZone {
+                    width: parent.width
+                    visible: root.showMore
+                    names: settings.zones.more || []
+                    config: settings.widgetConfig
+                    textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+                    scrimOpacity: 0
+                    align: root.centered ? Qt.AlignHCenter : Qt.AlignLeft
+                }
+            }
         }
     }
 
@@ -301,22 +315,26 @@ Item {
         x: root.edge; y: root.edge; width: root.cornerWidth
         names: settings.zones.top_left || []; config: settings.widgetConfig
         textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily; align: Qt.AlignLeft
+        scrimOpacity: root.scrimOpacity
     }
     WidgetZone {
         x: root.width - width - root.edge; y: root.edge; width: root.cornerWidth
         names: settings.zones.top_right || []; config: settings.widgetConfig
         textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily; align: Qt.AlignRight
+        scrimOpacity: root.scrimOpacity
     }
     WidgetZone {
         x: root.edge; y: root.height - height - root.edge; width: root.cornerWidth
         names: settings.zones.bottom_left || []; config: settings.widgetConfig
         textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily; align: Qt.AlignLeft
+        scrimOpacity: root.scrimOpacity
     }
     WidgetZone {
         x: root.width - width - root.edge; y: root.height - height - root.edge - 44   // above the Sleep button
         width: root.cornerWidth
         names: settings.zones.bottom_right || []; config: settings.widgetConfig
         textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily; align: Qt.AlignRight
+        scrimOpacity: root.scrimOpacity
     }
 
     SequentialAnimation {
@@ -329,22 +347,13 @@ Item {
     }
 
     // sleep button
-    Text {
+    GreeterButton {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: 28
+        anchors.margins: 22
         visible: root.suspendToRamSupported
         text: "Sleep"
-        color: settings.textColor
-        opacity: sleepArea.containsMouse ? 1 : 0.7
-        font.family: settings.fontFamily
-        font.pixelSize: 15
-        MouseArea {
-            id: sleepArea
-            anchors.fill: parent
-            anchors.margins: -8
-            hoverEnabled: true
-            onClicked: root.suspendToRam()
-        }
+        textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+        onActivated: root.suspendToRam()
     }
 }

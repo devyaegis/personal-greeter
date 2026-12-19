@@ -4,7 +4,7 @@ A matching login screen and lock screen for KDE Plasma 6 on Arch / CachyOS, both
 
 - **Login screen** (boot / log out): an SDDM theme with a clock, greeting, user picker, password box, session picker and power buttons.
 - **Lock screen** (when the PC wakes from sleep, Meta+L or idle): the same look over your KDE lock-screen wallpaper. Around it, any widgets you choose: today's agenda, reminders and to-dos from [Jarvis](https://github.com/devyaegis/project-jarvis), your habits from [Habit Tracker](https://github.com/devyaegis/habit-tracker), weather, what's playing, battery, a line of your own, or your own widgets.
-- **Greeter Settings**: an app to change all of it without editing files, with a live preview.
+- **Greeter**: an app to change all of it without editing files, with a live preview of both screens.
 
 ![The lock screen: clock, greeting and password box, today's events and habits below, weather top right and the music player bottom left](docs/screenshots/lock-screen.png)
 
@@ -15,9 +15,9 @@ clock. Personal Greeter turns it into a quiet start to the day: what's on today,
 the weather, at a glance before you even type your password. Private things like reminders and to-dos wait
 behind **More**. The login screen gets the same look, so the two feel like one product.
 
-| Behind “More” | Greeter Settings |
+| Behind “More” | The Greeter app |
 |---|---|
-| ![The lock screen with More open, showing reminders and to-dos](docs/screenshots/lock-screen-more.png) | ![Greeter Settings: a drag-and-drop map of the screen beside a live preview](docs/screenshots/greeter-settings.png) |
+| ![The lock screen with More open, showing reminders and to-dos](docs/screenshots/lock-screen-more.png) | ![Greeter: a drag-and-drop map of the screen beside a live preview](docs/screenshots/greeter-settings.png) |
 
 ## Setup
 
@@ -28,7 +28,7 @@ git clone https://github.com/devyaegis/personal-greeter.git
 cd personal-greeter
 ./fix-sleep.sh        # check why the lock screen fails after sleep (changes nothing)
 ./fix-sleep.sh --apply   # if it lists anything to fix: the NVIDIA sleep fix, then reboot
-./install.sh          # build from greeter.conf and install (doesn't switch anything on)
+./install.sh          # build from greeter.conf, install both screens and the Greeter app (switches nothing on)
 ./preview.sh lock     # try the lock screen in a window; type your password to close it
 ./enable.sh           # switch the lock screen on (after sleep, Meta+L and idle)
 ```
@@ -54,10 +54,12 @@ nvidia-suspend/resume/hibernate services), after asking.
 
 ## Customizing
 
-The easy way: open **Greeter Settings** from the app menu (or run `./settings.sh`). Pick colours, your font,
-the clock and greeting; drag widgets onto a map of the screen; add your own from a command. A preview of your
-lock screen updates as you go. **Save and apply** puts it live; **Try the real lock screen** opens it in a
-window first. It needs PySide6: `sudo pacman -S pyside6`. The first save keeps your old file as `greeter.conf.bak`.
+The easy way: open **Greeter** from the app menu (or run `greeter` / `./settings.sh`). Pick colours, your font,
+the clock and greeting; drag widgets onto a map of the screen; add your own from a command. The preview switches
+between the lock and login screens and updates as you go. **Apply** puts it live (tick **Include login screen**
+to update the login screen too; it asks for your password once), **Revert** goes back to what you last applied,
+**Reset to defaults** starts over, and **Test lock/login screen** opens the real one in a window. It needs
+PySide6: `sudo pacman -S pyside6`. The first save keeps your old file as `greeter.conf.bak`.
 
 By hand: everything is in **`greeter.conf`**. Change it and run `./install.sh` again; both screens pick it up. Some examples:
 
@@ -151,7 +153,7 @@ sudo systemctl restart sddm
 | `lockscreen/` | Lock screen, installed as its own Plasma shell package in `~/.local/share/plasma/shells/dev.personalgreeter` |
 | `lockscreen/contents/lockscreen/widgets/` | Built-in widgets (`Base.qml` is what every widget starts from) |
 | `widgets/` | Your own widgets |
-| `settings/greeter_settings.py`, `settings.sh` | Greeter Settings, the app that edits `greeter.conf` for you |
+| `settings/greeter_settings.py`, `settings.sh` | Greeter, the app that edits `greeter.conf` for you |
 | `tools/link-shell.sh` | Switches it on or off (see below) |
 | `fix-sleep.sh` | Checks and fixes the NVIDIA sleep problem |
 | `shared/Clock.qml` | The clock both screens use |

@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Builds both screens from greeter.conf and installs them. Does NOT switch them on;
 # preview first (./preview.sh lock), then run ./enable.sh.
-#   ./install.sh             lock screen and login screen
-#   ./install.sh --lock-only lock screen only (no password needed)
+#   ./install.sh              lock screen, login screen and the Greeter app
+#   ./install.sh --lock-only  lock screen only (no password needed)
+#   ./install.sh --login-only login screen only (needs your password)
+#   ./install.sh --build-only just build both screens into build/ (used by "Test login screen")
+# The login screen lives in /usr/share/sddm, so it needs root: sudo in a terminal, pkexec (a
+# password dialog) when run from the Greeter app or with PG_ELEVATE=pkexec.
 set -e
 cd "$(dirname "$0")"
+MODE="${1:-all}"
+case "$MODE" in all|--lock-only|--login-only|--build-only) ;; *) echo "usage: ./install.sh [--lock-only|--login-only|--build-only]"; exit 2 ;; esac
 
 BUILD="build"
 SDDM_DIR="/usr/share/sddm/themes/personal-greeter"
@@ -15,9 +21,9 @@ OLD_LNF="$HOME/.local/share/plasma/look-and-feel/dev.personalgreeter"
 echo "Building from greeter.conf…"
 rm -rf "$BUILD"
 mkdir -p "$BUILD/sddm" "$BUILD/lockscreen"
-cp sddm/* shared/Clock.qml "$BUILD/sddm/"
+cp sddm/* shared/Clock.qml shared/GreeterButton.qml "$BUILD/sddm/"
 cp -r lockscreen/. "$BUILD/lockscreen/"
-cp shared/Clock.qml "$BUILD/lockscreen/contents/lockscreen/"
+cp shared/Clock.qml shared/GreeterButton.qml "$BUILD/lockscreen/contents/lockscreen/"
 # your own widgets (widgets/<name>.qml) go next to the built-in ones
 cp widgets/*.qml "$BUILD/lockscreen/contents/lockscreen/widgets/" 2>/dev/null || true
 python3 tools/make_settings.py greeter.conf --widgets "$BUILD/lockscreen/contents/lockscreen/widgets" \
@@ -37,6 +43,9 @@ meta.setdefault("KPlugin", {}).update({"Id": "dev.personalgreeter", "Name": "Per
 json.dump(meta, open(out, "w"), indent=2)
 EOF
 
+[ "$MODE" = --build-only ] && { echo "Built into $PWD/$BUILD"; exit 0; }
+
+if [ "$MODE" != --login-only ]; then
 echo "Installing the lock screen to $PKG"
 rm -rf "$PKG"
 mkdir -p "$(dirname "$PKG")"
@@ -55,28 +64,56 @@ if [ -d "$OLD_LNF" ]; then
   rm -rf "$OLD_LNF"
   echo "Removed the old look-and-feel version."
 fi
-
-if [ "${1:-}" != "--lock-only" ]; then
-  echo "Installing the login screen to $SDDM_DIR (needs your password)"
-  sudo rm -rf "$SDDM_DIR"
-  sudo mkdir -p "$SDDM_DIR"
-  sudo cp -r "$BUILD/sddm/." "$SDDM_DIR/"
-  sudo chmod -R a+rX "$SDDM_DIR"
 fi
 
-# "Greeter Settings" in the app menu
-mkdir -p "$HOME/.local/share/applications"
-cat > "$HOME/.local/share/applications/personal-greeter-settings.desktop" <<DESKTOP
+if [ "$MODE" = all ] || [ "$MODE" = --login-only ]; then
+  # one privileged step, so pkexec asks for the password once
+  ELEVATE="${PG_ELEVATE:-}"
+  if [ -z "$ELEVATE" ]; then
+    if [ -t 0 ] || ! command -v pkexec >/dev/null 2>&1; then ELEVATE=sudo; else ELEVATE=pkexec; fi
+  fi
+  echo "Installing the login screen to $SDDM_DIR (needs your password)"
+  set +e
+  "$ELEVATE" /bin/sh -c 'rm -rf "$1" && mkdir -p "$1" && cp -r "$2/." "$1/" && chmod -R a+rX "$1"' \
+    sh "$SDDM_DIR" "$PWD/$BUILD/sddm"
+  rc=$?
+  set -e
+  case $rc in
+    0) ;;
+    126) echo "Password prompt cancelled: the login screen was not updated."; exit 126 ;;
+    127) echo "Not allowed (or no password agent running): the login screen was not updated."; exit 127 ;;
+    *) echo "Could not write $SDDM_DIR (error $rc): the login screen was not updated."; exit "$rc" ;;
+  esac
+fi
+
+# "Greeter" in the app menu, with its own icon, and `greeter` in the terminal
+APPS="$HOME/.local/share/applications"
+ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
+mkdir -p "$APPS" "$ICONS" "$HOME/.local/bin"
+rm -f "$APPS/personal-greeter-settings.desktop"            # the old "Greeter Settings" entry
+cp settings/icon.svg "$ICONS/personal-greeter.svg"
+cat > "$APPS/personal-greeter.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Greeter Settings
-Comment=Change your lock screen: look, widgets, text
-Exec=$PWD/settings.sh
-Icon=preferences-desktop-user-password
-Categories=Settings;DesktopSettings;
+Name=Greeter
+GenericName=Login & Lock Screen
+Comment=Design your login and lock screens: look, clock, widgets, text
+Exec="$PWD/settings.sh"
+Icon=personal-greeter
+Terminal=false
+StartupNotify=true
+StartupWMClass=personal-greeter
+Categories=Settings;DesktopSettings;Qt;
+Keywords=lock;login;sddm;greeter;lockscreen;wallpaper;
 DESKTOP
+printf '#!/usr/bin/env sh\n# Personal Greeter app launcher (made by install.sh)\nexec "%s/settings.sh" "$@"\n' "$PWD" > "$HOME/.local/bin/greeter"
+chmod +x "$HOME/.local/bin/greeter"
+update-desktop-database "$APPS" 2>/dev/null || true
+gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 
 echo
+[ "$MODE" = --login-only ] && { echo "Login screen updated."; exit 0; }
 if [ -f "$HOME/.local/share/plasma/shells/org.kde.plasma.desktop/.personal-greeter" ]; then
   echo "Updated. Your changes show the next time the screen locks."
 else

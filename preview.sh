@@ -18,7 +18,7 @@ case "${1:-}" in
     "$GREET" --testing --shell dev.personalgreeter
     ;;
   login)
-    ./install.sh --lock-only >/dev/null   # refreshes build/ from greeter.conf
+    ./install.sh --build-only >/dev/null   # refreshes build/ from greeter.conf (installs nothing)
     GREET="$(command -v sddm-greeter-qt6 || command -v sddm-greeter || true)"
     [ -n "$GREET" ] || { echo "sddm-greeter-qt6 not found (is SDDM installed?)"; exit 1; }
     echo "Showing the login screen in test mode. Close the window when done."

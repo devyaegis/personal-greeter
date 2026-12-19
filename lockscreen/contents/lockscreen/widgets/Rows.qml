@@ -28,12 +28,14 @@ Item {
             Text {
                 required property var modelData
                 text: modelData.t
-                color: modelData.label ? rows.accent : rows.textColor
+                color: rows.textColor
+                opacity: modelData.label ? 0.75 : 1
                 horizontalAlignment: modelData.label ? Text.AlignRight : Text.AlignLeft
                 width: modelData.label ? implicitWidth : Math.min(implicitWidth, rows.maxTextWidth)
                 elide: Text.ElideRight
                 font.family: rows.fontFamily
                 font.pixelSize: 15
+                font.weight: modelData.label ? Font.DemiBold : Font.Normal
                 font.features: { "tnum": 1 }
             }
         }

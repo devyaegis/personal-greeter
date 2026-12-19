@@ -6,7 +6,7 @@ Rectangle {
     id: root
     width: 1920
     height: 1080
-    color: "#0d1117"
+    color: "#0e0f12"
 
     Settings { id: settings }
 
@@ -16,6 +16,7 @@ Rectangle {
     property int sessionIndex: Math.max(0, sessionModel.lastIndex)
     property bool busy: false
     property string message: ""
+    property int armedPower: -1   // index of the power button waiting for a confirming second press
     readonly property bool centered: settings.layout === "center"
     readonly property bool manualUser: users.length === 0 || !settings.showUserList
     readonly property var currentUser: users[userIndex] || ({ name: userModel.lastUser || "", realName: "" })
@@ -44,7 +45,8 @@ Rectangle {
             root.message = "Wrong password, try again"
             passwordField.text = ""
             passwordField.forceActiveFocus()
-            shake.restart()
+            if (!settings.reduceMotion)
+                shake.restart()
         }
         function onLoginSucceeded() {
             root.message = ""
@@ -82,14 +84,6 @@ Rectangle {
     }
 
     // --- background ---
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#1b1f3a" }
-            GradientStop { position: 0.55; color: "#14213d" }
-            GradientStop { position: 1.0; color: "#0f2d3f" }
-        }
-    }
     Image {
         anchors.fill: parent
         visible: settings.background !== ""
@@ -133,40 +127,71 @@ Rectangle {
             spacing: 18
             Repeater {
                 model: root.users
-                Column {
+                Item {   // an Item (not a Column) so the MouseArea and focus can fill it
+                    id: avatar
+                    width: Math.max(72, avatarCol.implicitWidth)
+                    height: avatarCol.implicitHeight
                     required property var modelData
                     required property int index
-                    spacing: 6
-                    opacity: index === root.userIndex ? 1 : 0.55
-                    Rectangle {
+                    readonly property bool current: index === root.userIndex
+                    function choose() {
+                        root.userIndex = index
+                        passwordField.forceActiveFocus()
+                    }
+                    opacity: current || activeFocus || avatarArea.containsMouse ? 1 : 0.6
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Log in as " + (modelData.realName || modelData.name)
+                    Accessible.onPressAction: choose()
+                    Keys.onReturnPressed: choose()
+                    Keys.onEnterPressed: choose()
+                    Keys.onSpacePressed: choose()
+                    Keys.onLeftPressed: if (index > 0) root.userIndex = index - 1
+                    Keys.onRightPressed: if (index < root.users.length - 1) root.userIndex = index + 1
+                    Column {
+                        id: avatarCol
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 56
-                        height: 56
-                        radius: 28
-                        color: Qt.rgba(1, 1, 1, 0.12)
-                        border.width: index === root.userIndex ? 2 : 0
-                        border.color: settings.accent
+                        spacing: 8
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 60
+                            height: 60
+                            radius: 30
+                            color: avatar.current ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(1, 1, 1, 0.1)
+                            border.width: avatar.current ? 2 : 0
+                            border.color: settings.textColor
+                            Rectangle {   // keyboard focus ring
+                                anchors.fill: parent
+                                anchors.margins: -5
+                                radius: width / 2
+                                color: "transparent"
+                                border.width: 2
+                                border.color: settings.accent
+                                visible: avatar.activeFocus
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: (modelData.realName || modelData.name).charAt(0).toUpperCase()
+                                color: settings.textColor
+                                font.family: settings.fontFamily
+                                font.pixelSize: 24
+                            }
+                        }
                         Text {
-                            anchors.centerIn: parent
-                            text: (modelData.realName || modelData.name).charAt(0).toUpperCase()
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: (modelData.realName || modelData.name).split(" ")[0]
                             color: settings.textColor
                             font.family: settings.fontFamily
-                            font.pixelSize: 24
+                            font.pixelSize: 13
+                            font.weight: avatar.current ? Font.DemiBold : Font.Normal
                         }
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: (modelData.realName || modelData.name).split(" ")[0]
-                        color: settings.textColor
-                        font.family: settings.fontFamily
-                        font.pixelSize: 13
                     }
                     MouseArea {
+                        id: avatarArea
                         anchors.fill: parent
-                        onClicked: {
-                            root.userIndex = index
-                            passwordField.forceActiveFocus()
-                        }
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: avatar.choose()
                     }
                 }
             }
@@ -179,18 +204,19 @@ Rectangle {
             color: settings.textColor
             font.family: settings.fontFamily
             font.pixelSize: 20
+            font.weight: Font.Medium
         }
 
         // username box (only when there is no user list)
         Rectangle {
             anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
             visible: root.manualUser
-            width: 320
-            height: 46
+            width: 340
+            height: 48
             radius: settings.radius
-            color: Qt.rgba(1, 1, 1, 0.12)
-            border.width: 1
-            border.color: userField.activeFocus ? settings.accent : Qt.rgba(1, 1, 1, 0.25)
+            color: Qt.rgba(1, 1, 1, userField.activeFocus ? 0.16 : 0.1)
+            border.width: userField.activeFocus ? 1.5 : 1
+            border.color: userField.activeFocus ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(1, 1, 1, 0.18)
             TextInput {
                 id: userField
                 anchors.fill: parent
@@ -203,6 +229,7 @@ Rectangle {
                 font.family: settings.fontFamily
                 font.pixelSize: 16
                 clip: true
+                activeFocusOnTab: true
                 KeyNavigation.tab: passwordField
                 onAccepted: passwordField.forceActiveFocus()
             }
@@ -212,7 +239,7 @@ Rectangle {
                 visible: userField.text.length === 0
                 text: "Username"
                 color: settings.textColor
-                opacity: 0.5
+                opacity: 0.6
                 font: userField.font
             }
         }
@@ -220,12 +247,12 @@ Rectangle {
         // password box
         Rectangle {
             anchors.horizontalCenter: root.centered ? parent.horizontalCenter : undefined
-            width: 320
-            height: 46
+            width: 340
+            height: 48
             radius: settings.radius
-            color: Qt.rgba(1, 1, 1, 0.12)
-            border.width: 1
-            border.color: passwordField.activeFocus ? settings.accent : Qt.rgba(1, 1, 1, 0.25)
+            color: Qt.rgba(1, 1, 1, passwordField.activeFocus ? 0.16 : 0.1)
+            border.width: passwordField.activeFocus ? 1.5 : 1
+            border.color: passwordField.activeFocus ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(1, 1, 1, 0.18)
 
             TextInput {
                 id: passwordField
@@ -241,6 +268,7 @@ Rectangle {
                 font.pixelSize: 16
                 clip: true
                 focus: true
+                activeFocusOnTab: true
                 readOnly: root.busy
                 onAccepted: root.login()
                 Keys.onEscapePressed: text = ""
@@ -251,29 +279,21 @@ Rectangle {
                 visible: passwordField.text.length === 0
                 text: root.busy ? "Logging in…" : settings.passwordPlaceholder
                 color: settings.textColor
-                opacity: 0.5
+                opacity: 0.6
                 font: passwordField.font
             }
-            Rectangle {
+            GreeterButton {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.rightMargin: 6
-                width: 36
+                anchors.rightMargin: 7
+                width: 34
                 height: 34
-                radius: Math.max(0, settings.radius - 4)
-                color: goArea.containsMouse ? settings.accent : Qt.rgba(1, 1, 1, 0.12)
-                Text {
-                    anchors.centerIn: parent
-                    text: "→"
-                    color: settings.textColor
-                    font.pixelSize: 18
-                }
-                MouseArea {
-                    id: goArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.login()
-                }
+                text: "→"
+                accessibleName: "Log in"
+                fontSize: 17
+                filled: passwordField.text.length > 0 && !root.busy
+                textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+                onActivated: root.login()
             }
         }
 
@@ -295,57 +315,51 @@ Rectangle {
         NumberAnimation { target: shakeOffset; property: "x"; to: 0; duration: 60 }
     }
 
-    // session picker (click to cycle)
-    Text {
+    // session picker (press to cycle)
+    GreeterButton {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        anchors.margins: 28
+        anchors.margins: 22
         visible: settings.showSessionPicker && root.sessions.length > 0
-        text: "Session: " + (root.sessions[root.sessionIndex] || "") + (root.sessions.length > 1 ? "  ⟳" : "")
-        color: settings.textColor
-        opacity: sessionArea.containsMouse ? 1 : 0.7
-        font.family: settings.fontFamily
-        font.pixelSize: 15
-        MouseArea {
-            id: sessionArea
-            anchors.fill: parent
-            anchors.margins: -8
-            hoverEnabled: true
-            onClicked: root.sessionIndex = (root.sessionIndex + 1) % root.sessions.length
-        }
+        text: "Session · " + (root.sessions[root.sessionIndex] || "")
+        accessibleName: "Session: " + (root.sessions[root.sessionIndex] || "") + (root.sessions.length > 1 ? ". Press to change" : "")
+        textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+        onActivated: if (root.sessions.length > 1) root.sessionIndex = (root.sessionIndex + 1) % root.sessions.length
     }
 
-    // power buttons
+    // power buttons; Restart and Shut down ask for a second press within 3 seconds
     Row {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: 28
-        spacing: 28
+        anchors.margins: 22
+        spacing: 6
         visible: settings.showPowerButtons
         Repeater {
             model: [
-                { label: "Sleep", show: sddm.canSuspend, act: function () { sddm.suspend() } },
-                { label: "Restart", show: sddm.canReboot, act: function () { sddm.reboot() } },
-                { label: "Shut down", show: sddm.canPowerOff, act: function () { sddm.powerOff() } }
+                { label: "Sleep", confirm: "", show: sddm.canSuspend, act: function () { sddm.suspend() } },
+                { label: "Restart", confirm: "Press again to restart", show: sddm.canReboot, act: function () { sddm.reboot() } },
+                { label: "Shut down", confirm: "Press again to shut down", show: sddm.canPowerOff, act: function () { sddm.powerOff() } }
             ]
-            Text {
+            GreeterButton {
                 required property var modelData
+                required property int index
                 visible: modelData.show
-                text: modelData.label
-                color: settings.textColor
-                opacity: powerArea.containsMouse ? 1 : 0.7
-                font.family: settings.fontFamily
-                font.pixelSize: 15
-                MouseArea {
-                    id: powerArea
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    hoverEnabled: true
-                    onClicked: parent.modelData.act()
+                armed: root.armedPower === index
+                text: armed ? modelData.confirm : modelData.label
+                textColor: settings.textColor; accent: settings.accent; fontFamily: settings.fontFamily
+                onActivated: {
+                    if (modelData.confirm === "" || armed) {
+                        root.armedPower = -1
+                        modelData.act()
+                    } else {
+                        root.armedPower = index
+                        disarm.restart()
+                    }
                 }
             }
         }
     }
+    Timer { id: disarm; interval: 3000; onTriggered: root.armedPower = -1 }
 
     Timer {   // after SDDM has filled in the user list
         interval: 150
