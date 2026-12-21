@@ -44,6 +44,12 @@ Item {
         return tpl.replace("{greeting}", g).replace("{name}", firstName).replace(/,\s*$/, "")
     }
 
+    // Plasma 6 only accepts a password while PAM is asking for one (promptForSecret). PAM may not be
+    // asking yet, or may have stopped (after sleep, a screen change, another screen restarting it),
+    // so a password typed then is held and sent the moment PAM asks, and auth is (re)started.
+    property bool awaitingSecret: false
+    property string pending: ""
+
     function startAuth() {
         if (typeof authenticator.startAuthenticating === "function")
             authenticator.startAuthenticating()
@@ -54,14 +60,51 @@ Item {
             Qt.quit()
             return
         }
-        if (busy)
+        if (busy || field.text.length === 0)
             return
         busy = true
         message = ""
-        if (typeof authenticator.respond === "function")
-            authenticator.respond(field.text)       // Plasma 6
-        else
+        watchdog.restart()
+        if (typeof authenticator.respond !== "function") {
             authenticator.tryUnlock(field.text)     // Plasma 5.27
+            return
+        }
+        if (awaitingSecret) {
+            awaitingSecret = false
+            authenticator.respond(field.text)       // Plasma 6
+        } else {
+            pending = field.text
+            startAuth()
+            sendPending.restart()
+        }
+    }
+
+    function resetAuth(msg) {
+        watchdog.stop()
+        sendPending.stop()
+        pending = ""
+        busy = false
+        if (msg) message = msg
+        startAuth()
+        field.forceActiveFocus()
+    }
+
+    // if restarting auth didn't produce a new prompt (PAM was already asking), send it anyway
+    Timer {
+        id: sendPending
+        interval: 1500
+        onTriggered: if (root.pending.length > 0) {
+            const p = root.pending
+            root.pending = ""
+            authenticator.respond(p)
+        }
+    }
+
+    // never leave the box stuck on "Unlocking…"
+    Timer {
+        id: watchdog
+        interval: 10000
+        onTriggered: root.resetAuth("Couldn't check your password, try again")
     }
 
     onClearPassword: {
@@ -75,6 +118,10 @@ Item {
         function onFailed(kind) {
             if (kind !== undefined && kind !== 0)   // fingerprint/smartcard attempts: ignore
                 return
+            watchdog.stop()
+            sendPending.stop()
+            root.awaitingSecret = false
+            root.pending = ""
             root.busy = false
             root.message = "Wrong password, try again"
             field.text = ""
@@ -83,6 +130,7 @@ Item {
             retryTimer.restart()
         }
         function onSucceeded() {
+            watchdog.stop()
             if (authenticator.hadPrompt === false) {   // account without a password
                 root.noPassword = true
                 root.busy = false
@@ -93,10 +141,22 @@ Item {
         function onInfoMessageChanged() { if (authenticator.infoMessage) root.message = authenticator.infoMessage }
         function onErrorMessageChanged() { if (authenticator.errorMessage) root.message = authenticator.errorMessage }
         function onPromptForSecretChanged() {
+            if (root.pending.length > 0) {   // a password was typed before PAM asked: send it now
+                const p = root.pending
+                root.pending = ""
+                sendPending.stop()
+                root.awaitingSecret = false
+                authenticator.respond(p)
+                return
+            }
+            root.awaitingSecret = true
             root.busy = false
             field.forceActiveFocus()
         }
     }
+
+    // screen woke up / became visible again: make sure PAM is listening
+    onViewVisibleChanged: if (viewVisible && !busy && !awaitingSecret) startAuth()
 
     Timer {
         id: retryTimer

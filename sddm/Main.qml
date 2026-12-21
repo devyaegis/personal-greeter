@@ -31,8 +31,13 @@ Rectangle {
 
     function login() {
         const user = manualUser ? userField.text.trim() : currentUser.name
-        if (!user || busy)
+        if (busy)
             return
+        if (!user) {
+            message = "Type your username first"
+            userField.forceActiveFocus()
+            return
+        }
         busy = true
         message = ""
         sddm.login(user, passwordField.text, sessionIndex)
