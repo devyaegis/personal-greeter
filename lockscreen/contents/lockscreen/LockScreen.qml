@@ -89,21 +89,32 @@ Item {
         field.forceActiveFocus()
     }
 
-    // if restarting auth didn't produce a new prompt (PAM was already asking), send it anyway
+    // If PAM was already asking, restarting auth gives no new prompt, so try sending it anyway.
+    // Plasma 6.8 drops a response that arrives with no prompt pending, so the password is kept
+    // until PAM asks (onPromptForSecretChanged) or answers (onFailed / onSucceeded).
     Timer {
         id: sendPending
         interval: 1500
-        onTriggered: if (root.pending.length > 0) {
-            const p = root.pending
-            root.pending = ""
-            authenticator.respond(p)
+        onTriggered: if (root.pending.length > 0) authenticator.respond(root.pending)
+    }
+
+    // Plasma 6.8 starts its PAM workers asynchronously; a start before they're up is ignored
+    // ("Worker not ready yet"), so start again once they've had time, until PAM asks.
+    Timer {
+        id: startupAuth
+        interval: 2000
+        repeat: true
+        property int tries: 0
+        onTriggered: {
+            if (root.awaitingSecret || root.busy || ++tries > 5) { stop(); return }
+            root.startAuth()
         }
     }
 
     // never leave the box stuck on "Unlocking…"
     Timer {
         id: watchdog
-        interval: 10000
+        interval: 15000
         onTriggered: root.resetAuth("Couldn't check your password, try again")
     }
 
@@ -131,6 +142,8 @@ Item {
         }
         function onSucceeded() {
             watchdog.stop()
+            sendPending.stop()
+            root.pending = ""
             if (authenticator.hadPrompt === false) {   // account without a password
                 root.noPassword = true
                 root.busy = false
@@ -175,6 +188,7 @@ Item {
             wallpaper.anchors.fill = wallpaperHolder
         }
         startAuth()
+        startupAuth.start()
         field.forceActiveFocus()
         if (Window.window)
             Window.window.requestActivate()
